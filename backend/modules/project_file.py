@@ -297,20 +297,16 @@ def primers_to_summary_excel_bytes(primers, project_name):
 
 
 def primers_to_order_csv_bytes(primers):
-    """
-    "Order Primers" export (.csv) — one row per FP and per RP, ready to
-    paste into an oligo-order sheet.
-    Columns: Primer Name, Sequence (5'->3'), Number of Bases
-    """
     sio = StringIO()
     writer = csv.writer(sio)
-    writer.writerow(["Primer Name", "Sequence (5'->3')", "Number of Bases"])
+    writer.writerow(["Primer Name", "Sequence (5'->3')", "Number of Bases", "Source"])
     for p in primers:
         if p.get('fp_sequence') == 'DESIGN_FAILED':
             continue
         label = p.get('amplicon_name') or f"Amplicon_{p['amplicon_num']}"
-        writer.writerow([f"{label}_FP", p['fp_sequence'], p['fp_length']])
-        writer.writerow([f"{label}_RP", p['rp_sequence'], p['rp_length']])
+        src = {'reused': 'Reused (already in stock)', 'new': 'New (order)'}.get(p.get('source'), '')
+        writer.writerow([f"{label}_FP", p['fp_sequence'], p['fp_length'], src])
+        writer.writerow([f"{label}_RP", p['rp_sequence'], p['rp_length'], src])
     buf = BytesIO(sio.getvalue().encode('utf-8'))
     buf.seek(0)
     return buf

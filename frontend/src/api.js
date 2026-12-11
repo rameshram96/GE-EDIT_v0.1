@@ -10,6 +10,7 @@ const post = async (url, body, blob) => {
 }
 export const parseSeq = b => post('/api/parse', b)
 export const designPrimers = b => post('/api/design', b)
+export const designReuse = b => post('/api/design-reuse', b)
 export const exportFile = (kind, b) => post(`/api/export/${kind}`, b, true)
 export const recordVisit = () => post('/api/visit', {})
 export const saveBlob = (blob, name) => {

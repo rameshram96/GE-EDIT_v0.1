@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react'
 import About from './About.jsx'
 import VectorMap from './VectorMap.jsx'
 import { Tracker, Gel, Controls, ReportCard } from './Tabs.jsx'
-import { localStamp, parseSeq, designPrimers, exportFile, saveBlob, bestPrimers, newProject, recordVisit } from './api.js'
-
+import { localStamp, parseSeq, designPrimers, designReuse, toB64, exportFile, saveBlob, bestPrimers, newProject, recordVisit } from './api.js'
 const fmt = v => (v === null || v === undefined ? 'N/A' : v)
 const Badge = ({ s }) => <span className={`badge b-${String(s).replace(/ /g, '-')}`}>{s}</span>
 
@@ -147,16 +146,35 @@ function Downloads({ primers, project, si, title }) {
   )
 }
 
+function ReuseReport({ r }) {
+  const tone = { Reused: 'b-Success', 'Not reused': 'b-Failed', 'Re-designed': 'b-Overlap-Violation', 'Not needed': 'b-Design-Failed' }
+  return (
+    <div className="card"><h3>Primer reuse summary</h3>
+      <div className={`note ${r.fallback ? 'warn' : ''}`}>
+        {r.fallback ? r.message : <><b>{r.n_reused}</b> of {r.n_old} old pairs reused unchanged · <b>{r.n_new}</b> new amplicon(s) designed · {r.n_total} amplicons in total.</>}
+      </div>
+      {(r.warnings || []).map((w, i) => <div className="note warn" key={i}>{w}</div>)}
+      <div className="tbl-wrap"><table><thead><tr>{['Old primer pair', 'Result', 'New amp #', 'Detail'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{r.rows.map((x, i) => (
+          <tr key={i}><td>{x.old_name}</td><td><span className={`badge ${tone[x.result] || ''}`}>{x.result}</span></td>
+            <td>{x.new_num ?? '—'}</td><td style={{ textAlign: 'left' }}>{x.detail}</td></tr>))}</tbody></table></div>
+    </div>)
+}
+
 function DesignTab({ project, setProject, si }) {
   const [v, setV] = useState({ max_amp: 500, min_over: 50, opt_tm: 60, min_tm: 58, max_tm: 62 })
   const [replace, setReplace] = useState(false), [busy, setBusy] = useState(false)
+  const [reuse, setReuse] = useState(null)
   const [res, setRes] = useState(null), [err, setErr] = useState('')
   const set = k => e => setV({ ...v, [k]: Number(e.target.value) })
   const run = async () => {
     setBusy(true); setErr('')
     try {
-      const d = await designPrimers({ sequence: project.vector_sequence, ...v })
-      const base = replace ? [] : project.primers
+      const body = { sequence: project.vector_sequence, ...v }
+      const d = reuse
+        ? await designReuse({ ...body, content: await toB64(reuse), filename: reuse.name })
+        : await designPrimers(body)
+      const base = (replace || reuse) ? [] : project.primers
       const off = base.length
       const added = d.primers.map(p => ({ ...p, _id: p._id + off }))
       setProject({ ...project, primers: [...base, ...added], design_params: { ...d.design_params, designed_at: localStamp() } })
@@ -175,21 +193,32 @@ function DesignTab({ project, setProject, si }) {
           <div className="row">{Num('opt_tm', 'Optimal Tm (°C)', 55, 65, .5)}{Num('min_tm', 'Min Tm (°C)', 50, 60, .5)}{Num('max_tm', 'Max Tm (°C)', 60, 70, .5)}</div>
           <div><label>Fixed by protocol</label><p style={{ fontSize: '.9rem' }}>Min amplicon 150 bp<br />Primer length 18–25 nt<br />GC 40–60%<br />Amplicon 1 starts at base 1</p></div>
         </div>
-        {best.length > 0 && <label style={{ margin: '1rem 0' }}><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /> Replace the existing primer set (otherwise the new run is added alongside it)</label>}
-        <button className="btn btn-primary" onClick={run} disabled={busy}>{busy ? 'Designing with Primer3…' : 'Design primers'}</button>
+        <div style={{ margin: '1rem 0' }}>
+          <label>Reuse existing primers (optional)</label>
+          <input type="file" accept=".gedit,.json,.csv,.xlsx,.xls" onChange={e => setReuse(e.target.files[0] || null)} />
+          <small style={{ display: 'block', marginTop: '.3rem' }}>
+            Upload an earlier .gedit project or a CSV/Excel of primers (Name, Forward, Reverse, or Primer Name, Sequence with _FP/_RP names).
+            Only exact, unique matches are kept; new primers are designed only where needed. PCR status and gel images are not carried over.
+            {reuse && ' The current primer set will be replaced.'}</small>
+        </div>
+        {best.length > 0 && !reuse && <label style={{ margin: '1rem 0' }}><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /> Replace the existing primer set (otherwise the new run is added alongside it)</label>}
+        <button className="btn btn-primary" onClick={run} disabled={busy}>{busy ? (reuse ? 'Matching and designing…' : 'Designing with Primer3…') : (reuse ? 'Design with reuse' : 'Design primers')}</button>
         {err && <div className="note err" style={{ marginTop: '1rem' }}>{err}</div>}
       </div>
       {res && (res.violations.length
         ? <div className="note err"><b>Rule violations</b>{res.violations.map((x, i) => <div key={i}>{x}</div>)}</div>
         : <div className="note">All protocol rules passed.</div>)}
+      {res?.reuse && <ReuseReport r={res.reuse} />}
       {best.length > 0 && <Downloads primers={res ? res.primers : best} project={project} si={si}
         title={res ? 'Download this design run' : 'Download the current primer set'} />}
       {best.length > 0 && <>
         <div className="section-title">Current primer set</div>
         <div className="tbl-wrap"><table><thead><tr>
-          {['Amp', 'Name', 'Status', 'Forward (5′→3′)', 'Tm', 'GC%', 'Reverse (5′→3′)', 'Tm', 'GC%', 'Length', 'Overlap up', 'Overlap down'].map(h => <th key={h}>{h}</th>)}
+          {['Amp', 'Name', 'Source', 'Status', 'Forward (5′→3′)', 'Tm', 'GC%', 'Reverse (5′→3′)', 'Tm', 'GC%', 'Length', 'Overlap up', 'Overlap down'].map(h => <th key={h}>{h}</th>)}
         </tr></thead><tbody>{best.map(p => (
-          <tr key={p._id}><td>{p.amplicon_num}</td><td>{p.amplicon_name}</td><td><Badge s={p.status} /></td>
+          <tr key={p._id}><td>{p.amplicon_num}</td><td>{p.amplicon_name}</td>
+            <td>{p.source === 'reused' ? <span className="badge b-Success">Reused</span> : p.source === 'new' ? <span className="badge b-Pending">New</span> : '—'}</td>
+            <td><Badge s={p.status} /></td>
             <td className="mono">{p.fp_sequence}</td><td>{p.fp_tm}</td><td>{p.fp_gc}</td>
             <td className="mono">{p.rp_sequence}</td><td>{p.rp_tm}</td><td>{p.rp_gc}</td>
             <td>{p.amplicon_length}</td><td>{fmt(p.overlap_prev)}</td><td>{fmt(p.overlap_next)}</td></tr>))}

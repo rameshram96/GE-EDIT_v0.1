@@ -1,6 +1,6 @@
 """GE-EDIT API: thin, stateless wrapper over the existing modules/ package.
-Copy your existing `modules/` folder into backend/ next to this file.
-Run: uvicorn api:app --reload --port 8000"""
+Run: uvicorn api:app --reload --port 8000
+CHANGES vs previous version: shared param builder + new POST /api/design-reuse."""
 import os, sys, json
 from datetime import datetime
 from fastapi import FastAPI, HTTPException
@@ -15,6 +15,7 @@ from modules.project_file import (assign_ids, primers_to_order_csv_bytes,
                                   primers_to_excel_bytes, primers_to_summary_excel_bytes)
 from modules.genbank_export import build_annotated_genbank_bytes
 from modules.primer_design import redesign_primers, redesign_wrap_amplicon
+from modules.primer_reuse import design_with_reuse
 from modules.control_primers import controls_from_rows, rows_from_upload
 from modules.report_data import build_report_data
 import base64
@@ -36,6 +37,10 @@ class DesignIn(BaseModel):
     min_tm: float = 58.0
     max_tm: float = 62.0
 
+class ReuseIn(DesignIn):
+    content: str      # base64 of the .gedit / .csv / .xlsx file
+    filename: str
+
 class ExportIn(BaseModel):
     primers: list
     project_name: str = "project"
@@ -50,22 +55,40 @@ def parse(d: ParseIn):
     except ValueError as e:
         raise HTTPException(400, str(e))
 
-@app.post("/api/design")
-def design(d: DesignIn):
+def _params(d):
     params = {'PRIMER_OPT_SIZE': 20, 'PRIMER_MIN_SIZE': 18, 'PRIMER_MAX_SIZE': 25,
               'PRIMER_OPT_TM': d.opt_tm, 'PRIMER_MIN_TM': d.min_tm, 'PRIMER_MAX_TM': d.max_tm,
               'PRIMER_MIN_GC': 40.0, 'PRIMER_MAX_GC': 60.0, 'PRIMER_MAX_POLY_X': 4,
               'PRIMER_SALT_MONOVALENT': 50.0, 'PRIMER_DNA_CONC': 50.0, 'PRIMER_NUM_RETURN': 5,
               'PRIMER_MAX_SELF_ANY': 12, 'PRIMER_MAX_SELF_END': 8,
               'PRIMER_PAIR_MAX_COMPL_ANY': 12, 'PRIMER_PAIR_MAX_COMPL_END': 8}
-    primers, violations = design_all_primers(d.sequence.upper(), d.max_amp, d.min_over, params)
-    assign_ids(primers)
     design_params = {'max_amplicon': d.max_amp, 'min_overlap': d.min_over, 'opt_tm': d.opt_tm,
                      'min_tm': d.min_tm, 'max_tm': d.max_tm, 'min_gc': 40.0, 'max_gc': 60.0,
                      'primer_len_min': MIN_PRIMER_LEN, 'primer_len_max': MAX_PRIMER_LEN,
                      'min_amplicon': MIN_AMPLICON, 'salt_monovalent': 50.0, 'dna_conc': 50.0,
                      'designed_at': datetime.now().strftime('%Y-%m-%d %H:%M')}
+    return params, design_params
+
+@app.post("/api/design")
+def design(d: DesignIn):
+    params, design_params = _params(d)
+    primers, violations = design_all_primers(d.sequence.upper(), d.max_amp, d.min_over, params)
+    assign_ids(primers)
     return {"primers": primers, "violations": violations, "design_params": design_params}
+
+@app.post("/api/design-reuse")
+def design_reuse(d: ReuseIn):
+    params, design_params = _params(d)
+    try:
+        primers, violations, report = design_with_reuse(
+            d.sequence.upper(), base64.b64decode(d.content), d.filename, d.max_amp, d.min_over, params)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"Could not read the primer file: {e}")
+    assign_ids(primers)
+    design_params['reused_from_file'] = d.filename
+    return {"primers": primers, "violations": violations, "design_params": design_params, "reuse": report}
 
 @app.post("/api/export/order-csv")
 def order_csv(d: ExportIn):
