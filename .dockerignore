@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 .git
 **/node_modules
 frontend/dist
@@ -5,3 +6,10 @@ frontend/dist
 **/*.pyc
 venv
 .venv
+=======
+fly.toml
+.git/
+__pycache__/
+.envrc
+.venv/
+>>>>>>> 405d77be7e4ccf207237b06968584b3b2a9464e9

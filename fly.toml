@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 app = "ge-edit-v0-1"
 primary_region = "iad"
 
@@ -16,3 +17,26 @@ primary_region = "iad"
   memory = "1gb"
   cpu_kind = "shared"
   cpus = 1
+=======
+# fly.toml app configuration file generated for ge-edit-v0-1 on 2026-12-11T04:00:48Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'ge-edit-v0-1'
+primary_region = 'iad'
+
+[build]
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1
+>>>>>>> 405d77be7e4ccf207237b06968584b3b2a9464e9
