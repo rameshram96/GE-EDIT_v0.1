@@ -22,7 +22,7 @@ function Navbar({ page, setPage }) {
     <header className={`navbar ${sc ? 'scrolled' : ''}`}><div className="wrap nav-in">
       <div className="brand">
         {LOGOS.map(([n, f]) => <Logo key={n} name={n} file={f} />)}
-        <h2>GE-EDIT</h2>
+        <h2>Genome Editing – Exemption Data &amp; Inspection Tool (GE-EDIT)</h2>
       </div>
       <ul className="nav-menu">{items.map(([k, t]) => (
         <li key={k}><button className={`nav-link ${page === k ? 'active' : ''}`} onClick={() => setPage(k)}>{t}</button></li>))}
@@ -57,13 +57,15 @@ function Home({ go }) {
         <img src="/hero-illustration.png" alt="Circular plasmid covered by overlapping PCR amplicons around a seedling" style={{ width: '100%', maxWidth: 520, justifySelf: 'center' }} />
       </section>
       <div className="card" style={{ marginTop: '1rem' }}>
-        <h3>Protocol rules enforced</h3>
+        <h3>How to use GE-EDIT</h3>
         <ul className="rules">
-          <li>Amplicon 1 forward primer starts at base 1</li>
-          <li>Every amplicon is 150–500 bp</li>
-          <li>Consecutive amplicons overlap by at least 50 bp</li>
-          <li>Full vector coverage with no gaps</li>
-          <li>Circular closure: the last amplicon overlaps Amplicon 1 across the origin</li>
+          <li><b>1. Create a project.</b> Open the Tool page, then upload your vector as FASTA or GenBank, or paste the sequence. It is treated as a circular plasmid. To resume earlier work, open a saved .gedit file instead.</li>
+          <li><b>2. Design primers.</b> In the Design primers tab, set the maximum amplicon size, minimum overlap and Tm range, then run the design. Check the rule messages shown after the run.</li>
+          <li><b>3. Inspect the result.</b> Use the Vector map tab to see the amplicons and overlaps around the plasmid. Click any amplicon for its primer details.</li>
+          <li><b>4. Order primers.</b> Download the order CSV, or the Excel and GenBank files, from the Design or Export tab.</li>
+          <li><b>5. Add control primers.</b> In the Control primers tab, enter or import your endogenous gene primer pairs. They serve as positive controls on your gels.</li>
+          <li><b>6. Track your PCRs.</b> Log each run in the Gel upload tab with the result, control pair(s) and gel image. Use the Progress tracker to monitor each amplicon. Failed amplicons can be redesigned there, up to 3 attempts each.</li>
+          <li><b>7. Export your report.</b> In the Export tab, generate the Word or PDF report with parameters, rule verification, map, primer table, run log, gel images and annotated sequence.</li>
         </ul>
       </div>
     </div>

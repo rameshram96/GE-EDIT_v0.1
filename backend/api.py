@@ -110,7 +110,8 @@ def genbank(d: ExportIn):
                     media_type="chemical/seq-na-genbank")
 
 # Visitor counter: stores a single integer, no visitor data.
-COUNTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "visits.json")
+COUNTER = os.environ.get("VISITS_PATH",
+          os.path.join(os.path.dirname(os.path.abspath(__file__)), "visits.json"))
 @app.post("/api/visit")
 def visit():
     try: n = json.load(open(COUNTER))["total"]
@@ -185,3 +186,8 @@ def report(fmt: str, d: ReportIn):
         mime = "application/pdf"
         hdr = {"X-Comments": "0", "X-Skipped": "", "X-Mismatches": ",".join(st.get("mismatches", []))}
     return Response(buf.getvalue(), media_type=mime, headers=hdr)
+from fastapi.staticfiles import StaticFiles
+DIST = os.environ.get("STATIC_DIR", os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "dist"))
+if os.path.isdir(DIST):
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="site")
